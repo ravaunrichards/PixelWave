@@ -18,6 +18,7 @@
 
 | Area | Current state |
 |---|---|
+| New blank canvas with dimension safety bounds | Implemented |
 | Open raster image | Implemented |
 | Layer creation, rename, reorder, visibility, opacity, delete, blend modes | Implemented |
 | Brush and eraser | Implemented |
