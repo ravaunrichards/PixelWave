@@ -5,6 +5,7 @@ type Tool = 'move' | 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'te
 type Layer = { id: string; name: string; canvas: HTMLCanvasElement; visible: boolean; opacity: number; blendMode: GlobalCompositeOperation }
 type Point = { x: number; y: number }
 type Adjustments = { brightness: number; contrast: number; saturation: number; hue: number; warmth: number; grayscale: number }
+type ExportFormat = 'image/png' | 'image/jpeg' | 'image/webp'
 
 const LOOK_PRESETS: { name: string; values: Adjustments }[] = [
   { name: 'PixelWave Original', values: { brightness: 100, contrast: 100, saturation: 100, hue: 0, warmth: 0, grayscale: 0 } },
@@ -68,6 +69,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
   const [renderTick, setRenderTick] = useState(0)
   const [notice, setNotice] = useState('Open an image to begin creating.')
   const [documentName, setDocumentName] = useState('Untitled canvas')
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('image/png')
 
   useEffect(() => { layersRef.current = layers }, [layers])
   useEffect(() => { activeLayerRef.current = activeLayerId }, [activeLayerId])
@@ -431,11 +433,15 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     event.target.value = ''
   }
 
-  const exportPng = () => {
+  const exportImage = () => {
     if (!documentSize.width) return setNotice('Open an image before exporting.')
     const output = createLayerCanvas(documentSize.width, documentSize.height)
     const context = output.getContext('2d')
     if (!context) return setNotice('Export canvas is unavailable.')
+    if (exportFormat === 'image/jpeg') {
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, output.width, output.height)
+    }
     context.filter = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%) hue-rotate(${adjustments.hue}deg) sepia(${adjustments.warmth}%) grayscale(${adjustments.grayscale}%)`
     for (const layer of layersRef.current) {
       if (!layer.visible) continue
@@ -446,15 +452,17 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     context.globalCompositeOperation = 'source-over'
     context.filter = 'none'
     output.toBlob((blob) => {
-      if (!blob) return setNotice('PNG export failed.')
+      if (!blob) return setNotice('Image export failed.')
+      const actualType = blob.type || 'image/png'
+      const extension = actualType === 'image/jpeg' ? 'jpg' : actualType === 'image/webp' ? 'webp' : 'png'
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `${documentName || 'pixelwave-artwork'}.png`
+      anchor.download = `${documentName || 'pixelwave-artwork'}.${extension}`
       anchor.click()
-      URL.revokeObjectURL(url)
-      setNotice('PNG exported successfully.')
-    }, 'image/png')
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setNotice(`Exported ${extension.toUpperCase()} successfully.`)
+    }, exportFormat, exportFormat === 'image/png' ? undefined : 0.92)
   }
 
   const canEdit = documentSize.width > 0
@@ -467,7 +475,8 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
           {embedded && <button className="quiet-button" onClick={onClose}>← <span>Back to TIKORA</span></button>}
           <button className="quiet-button" onClick={undo} disabled={!canEdit} title="Undo">↶ <span>Undo</span></button>
           <button className="quiet-button" onClick={redo} disabled={!canEdit} title="Redo">↷ <span>Redo</span></button>
-          <button className="primary-button" onClick={exportPng} disabled={!canEdit}>Export PNG <span>↗</span></button>
+          <select className="export-format-select" aria-label="Export format" value={exportFormat} onChange={(event) => setExportFormat(event.target.value as ExportFormat)} disabled={!canEdit}><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select>
+          <button className="primary-button" onClick={exportImage} disabled={!canEdit}>Export <span>↗</span></button>
         </div>
       </header>
 
