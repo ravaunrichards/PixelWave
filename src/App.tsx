@@ -425,7 +425,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     const output = createLayerCanvas(documentSize.width, documentSize.height)
     const context = output.getContext('2d')
     if (!context) return setNotice('Export canvas is unavailable.')
-    context.filter = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%)`
+    context.filter = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%) hue-rotate(${adjustments.hue}deg) sepia(${adjustments.warmth}%) grayscale(${adjustments.grayscale}%)`
     for (const layer of layersRef.current) {
       if (!layer.visible) continue
       context.globalAlpha = layer.opacity / 100
