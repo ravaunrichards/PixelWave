@@ -4,7 +4,16 @@ import './styles.css'
 type Tool = 'move' | 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'text'
 type Layer = { id: string; name: string; canvas: HTMLCanvasElement; visible: boolean; opacity: number; blendMode: GlobalCompositeOperation }
 type Point = { x: number; y: number }
-type Adjustments = { brightness: number; contrast: number; saturation: number }
+type Adjustments = { brightness: number; contrast: number; saturation: number; hue: number; warmth: number; grayscale: number }
+
+const LOOK_PRESETS: { name: string; values: Adjustments }[] = [
+  { name: 'PixelWave Original', values: { brightness: 100, contrast: 100, saturation: 100, hue: 0, warmth: 0, grayscale: 0 } },
+  { name: 'Golden Hour', values: { brightness: 104, contrast: 106, saturation: 112, hue: -7, warmth: 24, grayscale: 0 } },
+  { name: 'Cool Film', values: { brightness: 101, contrast: 110, saturation: 92, hue: 13, warmth: 0, grayscale: 0 } },
+  { name: 'Vivid Pop', values: { brightness: 103, contrast: 116, saturation: 142, hue: 0, warmth: 0, grayscale: 0 } },
+  { name: 'Soft Portrait', values: { brightness: 108, contrast: 94, saturation: 86, hue: -4, warmth: 12, grayscale: 0 } },
+  { name: 'Noir', values: { brightness: 102, contrast: 118, saturation: 0, hue: 0, warmth: 0, grayscale: 100 } },
+]
 
 const BLEND_MODES: { value: GlobalCompositeOperation; label: string }[] = [
   { value: 'source-over', label: 'Normal' }, { value: 'multiply', label: 'Multiply' }, { value: 'screen', label: 'Screen' },
@@ -55,7 +64,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
   const [brushColor, setBrushColor] = useState('#f5f7ff')
   const [textValue, setTextValue] = useState('PixelWave')
   const [textSize, setTextSize] = useState(72)
-  const [adjustments, setAdjustments] = useState<Adjustments>({ brightness: 100, contrast: 100, saturation: 100 })
+  const [adjustments, setAdjustments] = useState<Adjustments>({ brightness: 100, contrast: 100, saturation: 100, hue: 0, warmth: 0, grayscale: 0 })
   const [renderTick, setRenderTick] = useState(0)
   const [notice, setNotice] = useState('Open an image to begin creating.')
   const [documentName, setDocumentName] = useState('Untitled canvas')
@@ -76,7 +85,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     }
     context.clearRect(0, 0, stage.width, stage.height)
     context.save()
-    context.filter = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%)`
+    context.filter = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%) hue-rotate(${adjustments.hue}deg) sepia(${adjustments.warmth}%) grayscale(${adjustments.grayscale}%)`
     for (const layer of layersRef.current) {
       if (!layer.visible) continue
       context.globalAlpha = layer.opacity / 100
@@ -393,6 +402,9 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
         brightness: typeof nextAdjustments.brightness === 'number' ? Math.max(0, Math.min(200, nextAdjustments.brightness)) : 100,
         contrast: typeof nextAdjustments.contrast === 'number' ? Math.max(0, Math.min(200, nextAdjustments.contrast)) : 100,
         saturation: typeof nextAdjustments.saturation === 'number' ? Math.max(0, Math.min(200, nextAdjustments.saturation)) : 100,
+        hue: typeof nextAdjustments.hue === 'number' ? Math.max(-180, Math.min(180, nextAdjustments.hue)) : 0,
+        warmth: typeof nextAdjustments.warmth === 'number' ? Math.max(0, Math.min(100, nextAdjustments.warmth)) : 0,
+        grayscale: typeof nextAdjustments.grayscale === 'number' ? Math.max(0, Math.min(100, nextAdjustments.grayscale)) : 0,
       })
       undoRef.current = {}
       redoRef.current = {}
@@ -523,10 +535,14 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
           </section>
 
           <section className="panel-section adjustment-section">
-            <div className="panel-heading"><div><small>IMAGE CONTROL</small><h2>Adjustments</h2></div><button className="text-button" onClick={() => setAdjustments({ brightness: 100, contrast: 100, saturation: 100 })}>Reset</button></div>
+            <div className="panel-heading"><div><small>IMAGE CONTROL</small><h2>Adjustments</h2></div><button className="text-button" onClick={() => setAdjustments({ brightness: 100, contrast: 100, saturation: 100, hue: 0, warmth: 0, grayscale: 0 })}>Reset</button></div>
+            <label className="property-label">Creative look<select className="property-select" defaultValue="PixelWave Original" onChange={(event) => { const preset = LOOK_PRESETS.find((item) => item.name === event.target.value); if (preset) setAdjustments(preset.values) }}>{LOOK_PRESETS.map((preset) => <option key={preset.name}>{preset.name}</option>)}</select></label>
             {(['brightness', 'contrast', 'saturation'] as const).map((key) => (
               <label className="property-label" key={key}><span>{key[0].toUpperCase() + key.slice(1)}</span><strong>{adjustments[key]}%</strong><input type="range" min="0" max="200" value={adjustments[key]} onChange={(event) => setAdjustments((current) => ({ ...current, [key]: Number(event.target.value) }))} /></label>
             ))}
+            <label className="property-label">Hue <strong>{adjustments.hue}°</strong><input type="range" min="-180" max="180" value={adjustments.hue} onChange={(event) => setAdjustments((current) => ({ ...current, hue: Number(event.target.value) }))} /></label>
+            <label className="property-label">Warmth <strong>{adjustments.warmth}%</strong><input type="range" min="0" max="100" value={adjustments.warmth} onChange={(event) => setAdjustments((current) => ({ ...current, warmth: Number(event.target.value) }))} /></label>
+            <label className="property-label">Monochrome <strong>{adjustments.grayscale}%</strong><input type="range" min="0" max="100" value={adjustments.grayscale} onChange={(event) => setAdjustments((current) => ({ ...current, grayscale: Number(event.target.value) }))} /></label>
           </section>
           <section className="panel-section tips-section"><small>PIXELWAVE TIP</small><p>Keep edits on separate layers. You can change visibility and opacity without flattening your artwork.</p></section>
         </aside>
