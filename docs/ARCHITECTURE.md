@@ -19,13 +19,13 @@
 | Area | Current state |
 |---|---|
 | Open raster image | Implemented |
-| Layer creation, visibility, opacity, delete, blend modes | Implemented |
+| Layer creation, rename, reorder, visibility, opacity, delete, blend modes | Implemented |
 | Brush and eraser | Implemented |
 | Line, rectangle and ellipse tools | Implemented |
 | Text overlay | Implemented |
 | Per-layer undo/redo | Implemented with bounded in-memory history |
 | Brightness, contrast, saturation | Implemented for preview and PNG export |
-| Zoom and PNG export | Implemented |\n| Layered .pxw project save/open | Implemented (version 1; local file, 100-layer and 50-megapixel safety bounds) |
+| Zoom and PNG export | Implemented\n| Original creative looks, hue, warmth and monochrome controls | Implemented |\n| Layered .pxw project save/open | Implemented (version 1; local file, 100-layer and 50-megapixel safety bounds) |
 | Autosave, crash recovery and cloud project persistence | Not yet implemented |
 | Selection tools, masks, clipping paths | Not yet implemented |
 | Non-destructive adjustment layers and blend modes | Not yet implemented |
