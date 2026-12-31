@@ -113,6 +113,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
   useEffect(() => { renderStage() }, [renderStage, layers, renderTick])
 
   const openImage = async (file: File) => {
+    if (file.size > 250 * 1024 * 1024) return setNotice('Image exceeds the 250 MB safety limit.')
     if (!file.type.startsWith('image/')) {
       setNotice('Choose a supported image file.')
       return
@@ -122,6 +123,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
       const image = new Image()
       image.src = url
       await image.decode()
+      if (image.naturalWidth * image.naturalHeight > 50_000_000) throw new Error('Image exceeds the 50-megapixel browser editing limit.')
       const canvas = createLayerCanvas(image.naturalWidth, image.naturalHeight)
       const context = canvas.getContext('2d')
       if (!context) throw new Error('Canvas rendering is unavailable in this browser.')
@@ -350,12 +352,12 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
           id?: unknown; name?: unknown; visible?: unknown; opacity?: unknown; blendMode?: unknown; image?: unknown
         }>
       }
-      if (project.format !== 'pixelwave-project' || project.version !== 1 || !Array.isArray(project.layers) || !project.layers.length) {
+      if (project.format !== 'pixelwave-project' || project.version !== 1 || !Array.isArray(project.layers) || !project.layers.length || project.layers.length > 100) {
         throw new Error('This is not a supported PixelWave project file.')
       }
       const width = Number(project.width)
       const height = Number(project.height)
-      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 30000 || height > 30000) {
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 30000 || height > 30000 || width * height > 50_000_000) {
         throw new Error('The project canvas dimensions are invalid.')
       }
       const restored: Layer[] = []
@@ -364,6 +366,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
         const image = new Image()
         image.src = item.image
         await image.decode()
+        if (image.naturalWidth * image.naturalHeight > 50_000_000) throw new Error('A project layer exceeds the 50-megapixel safety limit.')
         const canvas = createLayerCanvas(width, height)
         const context = canvas.getContext('2d')
         if (!context) throw new Error('Canvas rendering is unavailable.')
@@ -376,7 +379,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
           name: typeof item.name === 'string' ? item.name.slice(0, 80) : `Layer ${restored.length + 1}`,
           canvas,
           visible: typeof item.visible === 'boolean' ? item.visible : true,
-          opacity: typeof item.opacity === 'number' ? Math.max(0, Math.min(100, item.opacity)) : 100,
+          opacity: typeof item.opacity === 'number' && Number.isFinite(item.opacity) ? Math.max(0, Math.min(100, item.opacity)) : 100,
           blendMode,
         })
       }
