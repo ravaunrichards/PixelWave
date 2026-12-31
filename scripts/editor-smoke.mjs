@@ -38,6 +38,8 @@ try {
 
   const bounds = await canvas.boundingBox()
   assert.ok(bounds, 'Canvas must be visible after creation.')
+  await page.locator('.color-swatch input').fill('#ff0000')
+  await page.locator('.toolbar-select').selectOption('Pencil')
   await page.mouse.move(bounds.x + 290, bounds.y + 240)
   await page.mouse.down()
   await page.mouse.move(bounds.x + 350, bounds.y + 240, { steps: 5 })
@@ -48,6 +50,10 @@ try {
     const pixel = stage.getContext('2d')?.getImageData(320, 240, 1, 1).data
     return Boolean(pixel && pixel[3] > 0)
   })
+  await page.getByRole('button', { name: 'Eyedropper' }).click()
+  await page.mouse.click(bounds.x + 320, bounds.y + 240)
+  assert.equal(await page.locator('.color-swatch input').inputValue(), '#ff0000', 'Eyedropper must sample the visible canvas colour.')
+  await page.getByRole('button', { name: 'Brush' }).click()
 
   await page.getByTitle('Add layer').click()
   assert.equal(await page.locator('.layer-row').count(), 2)
