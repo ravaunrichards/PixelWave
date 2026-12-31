@@ -12,6 +12,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +26,7 @@ jobs:
         run: npm run build
       - name: Install Chromium browser runner
         run: |
-          npm install --no-save --package-lock=false playwright@1.66.1
-          npx playwright install --with-deps chromium
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.66.1
+          npx playwright install chromium
       - name: Verify core editor workflows in Chromium
         run: node scripts/editor-smoke.mjs
