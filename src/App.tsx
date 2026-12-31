@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from 'react'
 import './styles.css'
 
-type Tool = 'move' | 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'text'
+type Tool = 'move' | 'brush' | 'eraser' | 'eyedropper' | 'line' | 'rectangle' | 'ellipse' | 'text'
 type Layer = { id: string; name: string; canvas: HTMLCanvasElement; visible: boolean; opacity: number; blendMode: GlobalCompositeOperation }
 type Point = { x: number; y: number }
 type Adjustments = { brightness: number; contrast: number; saturation: number; hue: number; warmth: number; grayscale: number }
 type ExportFormat = 'image/png' | 'image/jpeg' | 'image/webp'
+type BrushPreset = 'Hard Round' | 'Soft Airbrush' | 'Ink Pen' | 'Pencil' | 'Dry Media'
 
 const LOOK_PRESETS: { name: string; values: Adjustments }[] = [
   { name: 'PixelWave Original', values: { brightness: 100, contrast: 100, saturation: 100, hue: 0, warmth: 0, grayscale: 0 } },
@@ -24,10 +25,37 @@ const BLEND_MODES: { value: GlobalCompositeOperation; label: string }[] = [
   { value: 'hue', label: 'Hue' }, { value: 'saturation', label: 'Saturation' }, { value: 'color', label: 'Color' }, { value: 'luminosity', label: 'Luminosity' },
 ]
 
+const configureBrush = (context: CanvasRenderingContext2D, preset: BrushPreset, size: number, color: string) => {
+  context.strokeStyle = color
+  context.lineCap = 'round'
+  context.lineJoin = 'round'
+  context.shadowColor = color
+  context.shadowBlur = 0
+  context.globalAlpha = 1
+  context.setLineDash([])
+  if (preset === 'Soft Airbrush') {
+    context.lineWidth = size
+    context.globalAlpha = 0.18
+    context.shadowBlur = size * 0.55
+  } else if (preset === 'Ink Pen') {
+    context.lineWidth = Math.max(1, size * 0.45)
+  } else if (preset === 'Pencil') {
+    context.lineWidth = Math.max(1, size * 0.32)
+    context.globalAlpha = 0.78
+  } else if (preset === 'Dry Media') {
+    context.lineWidth = Math.max(1, size * 0.85)
+    context.globalAlpha = 0.64
+    context.setLineDash([Math.max(1, size * 0.12), Math.max(1, size * 0.1)])
+  } else {
+    context.lineWidth = size
+  }
+}
+
 const toolItems: { id: Tool; label: string; glyph: string }[] = [
   { id: 'move', label: 'Move', glyph: '↖' },
   { id: 'brush', label: 'Brush', glyph: '✎' },
   { id: 'eraser', label: 'Eraser', glyph: '◩' },
+  { id: 'eyedropper', label: 'Eyedropper', glyph: '◉' },
   { id: 'line', label: 'Line', glyph: '╱' },
   { id: 'rectangle', label: 'Rectangle', glyph: '□' },
   { id: 'ellipse', label: 'Ellipse', glyph: '◯' },
@@ -62,6 +90,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
   const [documentSize, setDocumentSize] = useState({ width: 0, height: 0 })
   const [zoom, setZoom] = useState(100)
   const [brushSize, setBrushSize] = useState(24)
+  const [brushPreset, setBrushPreset] = useState<BrushPreset>('Hard Round')
   const [brushColor, setBrushColor] = useState('#f5f7ff')
   const [textValue, setTextValue] = useState('PixelWave')
   const [textSize, setTextSize] = useState(72)
@@ -229,6 +258,17 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     const layer = layersRef.current.find((item) => item.id === activeLayerRef.current)
     if (!layer) return setNotice('Select a layer before editing.')
     const point = pointFromEvent(event)
+    if (tool === 'eyedropper') {
+      const stageContext = stageRef.current?.getContext('2d')
+      if (!stageContext) return
+      const pixel = stageContext.getImageData(Math.min(documentSize.width - 1, Math.floor(point.x)), Math.min(documentSize.height - 1, Math.floor(point.y)), 1, 1).data
+      if (pixel[3] > 0) {
+        const hex = `#${[pixel[0], pixel[1], pixel[2]].map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+        setBrushColor(hex)
+        setNotice(`Sampled ${hex.toUpperCase()} from the canvas.`)
+      }
+      return
+    }
     const context = layer.canvas.getContext('2d')
     if (!context) return
     const snapshot = context.getImageData(0, 0, layer.canvas.width, layer.canvas.height)
@@ -250,10 +290,13 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     } else if (tool === 'brush' || tool === 'eraser') {
       context.save()
       context.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over'
-      context.strokeStyle = brushColor
-      context.lineWidth = brushSize
-      context.lineCap = 'round'
-      context.lineJoin = 'round'
+      if (tool === 'brush') configureBrush(context, brushPreset, brushSize, brushColor)
+      else {
+        context.strokeStyle = brushColor
+        context.lineWidth = brushSize
+        context.lineCap = 'round'
+        context.lineJoin = 'round'
+      }
       context.beginPath()
       context.moveTo(point.x, point.y)
       context.lineTo(point.x + 0.01, point.y + 0.01)
@@ -276,10 +319,13 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
       if (!context) return
       context.save()
       context.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over'
-      context.strokeStyle = brushColor
-      context.lineWidth = brushSize
-      context.lineCap = 'round'
-      context.lineJoin = 'round'
+      if (tool === 'brush') configureBrush(context, brushPreset, brushSize, brushColor)
+      else {
+        context.strokeStyle = brushColor
+        context.lineWidth = brushSize
+        context.lineCap = 'round'
+        context.lineJoin = 'round'
+      }
       context.beginPath()
       context.moveTo(lastRef.current?.x ?? point.x, lastRef.current?.y ?? point.y)
       context.lineTo(point.x, point.y)
@@ -525,6 +571,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
             <button className="toolbar-button" onClick={saveProject} disabled={!canEdit}>Save project</button>
             <span className="toolbar-separator" />
             <label className="compact-control">Brush <input type="range" min="1" max="160" value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))} /><b>{brushSize}px</b></label>
+            {tool === 'brush' && <label className="compact-control">Preset <select className="toolbar-select" value={brushPreset} onChange={(event) => setBrushPreset(event.target.value as BrushPreset)}>{(['Hard Round', 'Soft Airbrush', 'Ink Pen', 'Pencil', 'Dry Media'] as const).map((preset) => <option key={preset}>{preset}</option>)}</select></label>}
             {tool === 'text' && <label className="compact-control">Text <input className="text-entry" value={textValue} onChange={(event) => setTextValue(event.target.value)} /></label>}
             {tool === 'text' && <label className="compact-control">Size <input type="number" min="8" max="300" value={textSize} onChange={(event) => setTextSize(Number(event.target.value))} /></label>}
             <div className="zoom-control"><button onClick={() => setZoom((value) => Math.max(10, value - 10))}>−</button><span>{zoom}%</span><button onClick={() => setZoom((value) => Math.min(300, value + 10))}>＋</button></div>
