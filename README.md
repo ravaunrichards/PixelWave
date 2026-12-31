@@ -10,7 +10,7 @@ PixelWave is intended to grow into a serious non-destructive creative workspace:
 
 The first runnable foundation provides:
 - Create a blank canvas with custom dimensions (up to 50 megapixels) or import a local raster image.
-- A full-size canvas workspace with five original brush presets, eraser, canvas eyedropper, line, rectangle, ellipse and text tools.
+- A full-size canvas workspace with five original brush presets, precise hex colour entry, eraser, canvas eyedropper, line, rectangle, ellipse and text tools.
 - Multiple raster layers with visibility, opacity, add and delete controls.
 - Per-layer undo and redo for drawing operations.
 - Brightness, contrast, saturation, hue, warmth and monochrome adjustments.
