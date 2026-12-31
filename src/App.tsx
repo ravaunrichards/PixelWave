@@ -172,6 +172,17 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     setLayers((current) => current.map((layer) => layer.id === id ? { ...layer, ...update } : layer))
   }
 
+  const moveLayer = (id: string, offset: -1 | 1) => {
+    const current = layersRef.current
+    const index = current.findIndex((layer) => layer.id === id)
+    const target = index + offset
+    if (index < 0 || target < 0 || target >= current.length) return
+    const next = [...current]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    layersRef.current = next
+    setLayers(next)
+  }
+
   const deleteLayer = (id: string) => {
     if (layers.length <= 1) return setNotice('A document must keep at least one layer.')
     const next = layers.filter((layer) => layer.id !== id)
@@ -521,7 +532,10 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
             <div className="layer-list">
               {layers.slice().reverse().map((layer) => (
                 <div key={layer.id} className={activeLayerId === layer.id ? 'layer-row active' : 'layer-row'}>
-                  <button className="layer-select" onClick={() => setActiveLayerId(layer.id)}><span className="layer-thumb">▧</span><span className="layer-name">{layer.name}</span></button>
+                  <button className="layer-select" onClick={() => setActiveLayerId(layer.id)}><span className="layer-thumb">▧</span></button>
+                  <input className="layer-name-input" aria-label={`Layer name for ${layer.name}`} value={layer.name} onFocus={() => setActiveLayerId(layer.id)} onChange={(event) => updateLayer(layer.id, { name: event.target.value.slice(0, 80) })} />
+                  <button className="visibility-button" onClick={() => moveLayer(layer.id, 1)} disabled={layers.findIndex((item) => item.id === layer.id) === layers.length - 1} title="Move layer up">↑</button>
+                  <button className="visibility-button" onClick={() => moveLayer(layer.id, -1)} disabled={layers.findIndex((item) => item.id === layer.id) === 0} title="Move layer down">↓</button>
                   <button className={layer.visible ? 'visibility-button' : 'visibility-button hidden'} onClick={() => updateLayer(layer.id, { visible: !layer.visible })} title={layer.visible ? 'Hide layer' : 'Show layer'}>◉</button>
                   <button className="visibility-button delete-layer" onClick={() => deleteLayer(layer.id)} title="Delete layer">×</button>
                 </div>
