@@ -26,7 +26,7 @@
 | Per-layer undo/redo | Implemented with bounded in-memory history |
 | Brightness, contrast, saturation, hue, warmth and monochrome | Implemented for preview and PNG export |
 | Original creative looks | Implemented (six built-in looks) |
-| Zoom and PNG export | Implemented |
+| Zoom and PNG, JPEG and WebP export | Implemented (JPEG uses a white matte; browser encoders determine output support) |
 | Layered .pxw project save/open | Implemented (version 1; local file, 100-layer and 50-megapixel canvas bounds) |
 | Autosave, crash recovery and cloud project persistence | Not yet implemented |
 | Selection tools, masks, clipping paths | Not yet implemented |
