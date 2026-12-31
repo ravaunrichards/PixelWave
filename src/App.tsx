@@ -1,0 +1,415 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from 'react'
+
+type Tool = 'move' | 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'text'
+type Layer = { id: string; name: string; canvas: HTMLCanvasElement; visible: boolean; opacity: number }
+type Point = { x: number; y: number }
+type Adjustments = { brightness: number; contrast: number; saturation: number }
+
+const toolItems: { id: Tool; label: string; glyph: string }[] = [
+  { id: 'move', label: 'Move', glyph: '↖' },
+  { id: 'brush', label: 'Brush', glyph: '✎' },
+  { id: 'eraser', label: 'Eraser', glyph: '◩' },
+  { id: 'line', label: 'Line', glyph: '╱' },
+  { id: 'rectangle', label: 'Rectangle', glyph: '□' },
+  { id: 'ellipse', label: 'Ellipse', glyph: '◯' },
+  { id: 'text', label: 'Text', glyph: 'T' },
+]
+
+const makeId = () => globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random().toString(16).slice(2)
+const createLayerCanvas = (width: number, height: number) => {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return canvas
+}
+
+export default function App() {
+  const stageRef = useRef<HTMLCanvasElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const layersRef = useRef<Layer[]>([])
+  const activeLayerRef = useRef('')
+  const drawingRef = useRef(false)
+  const startRef = useRef<Point | null>(null)
+  const lastRef = useRef<Point | null>(null)
+  const previewRef = useRef<{ tool: Tool; from: Point; to: Point } | null>(null)
+  const undoRef = useRef<Record<string, ImageData[]>>({})
+  const redoRef = useRef<Record<string, ImageData[]>>({})
+  const [layers, setLayers] = useState<Layer[]>([])
+  const [activeLayerId, setActiveLayerId] = useState('')
+  const [tool, setTool] = useState<Tool>('brush')
+  const [documentSize, setDocumentSize] = useState({ width: 0, height: 0 })
+  const [zoom, setZoom] = useState(100)
+  const [brushSize, setBrushSize] = useState(24)
+  const [brushColor, setBrushColor] = useState('#f5f7ff')
+  const [textValue, setTextValue] = useState('PixelWave')
+  const [textSize, setTextSize] = useState(72)
+  const [adjustments, setAdjustments] = useState<Adjustments>({ brightness: 100, contrast: 100, saturation: 100 })
+  const [renderTick, setRenderTick] = useState(0)
+  const [notice, setNotice] = useState('Open an image to begin creating.')
+  const [documentName, setDocumentName] = useState('Untitled canvas')
+
+  useEffect(() => { layersRef.current = layers }, [layers])
+  useEffect(() => { activeLayerRef.current = activeLayerId }, [activeLayerId])
+
+  const activeLayer = useMemo(() => layers.find((layer) => layer.id === activeLayerId) ?? null, [layers, activeLayerId])
+
+  const renderStage = useCallback(() => {
+    const stage = stageRef.current
+    if (!stage || !documentSize.width || !documentSize.height) return
+    const context = stage.getContext('2d')
+    if (!context) return
+    if (stage.width !== documentSize.width || stage.height !== documentSize.height) {
+      stage.width = documentSize.width
+      stage.height = documentSize.height
+    }
+    context.clearRect(0, 0, stage.width, stage.height)
+    context.save()
+    context.filter = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%)`
+    for (const layer of layersRef.current) {
+      if (!layer.visible) continue
+      context.globalAlpha = layer.opacity / 100
+      context.drawImage(layer.canvas, 0, 0)
+    }
+    context.restore()
+    const preview = previewRef.current
+    if (preview) {
+      context.save()
+      context.strokeStyle = brushColor
+      context.fillStyle = brushColor
+      context.lineWidth = brushSize
+      context.lineCap = 'round'
+      context.lineJoin = 'round'
+      const width = preview.to.x - preview.from.x
+      const height = preview.to.y - preview.from.y
+      if (preview.tool === 'line') {
+        context.beginPath()
+        context.moveTo(preview.from.x, preview.from.y)
+        context.lineTo(preview.to.x, preview.to.y)
+        context.stroke()
+      } else if (preview.tool === 'rectangle') {
+        context.strokeRect(preview.from.x, preview.from.y, width, height)
+      } else if (preview.tool === 'ellipse') {
+        context.beginPath()
+        context.ellipse(preview.from.x + width / 2, preview.from.y + height / 2, Math.abs(width / 2), Math.abs(height / 2), 0, 0, Math.PI * 2)
+        context.stroke()
+      }
+      context.restore()
+    }
+  }, [adjustments, brushColor, brushSize, documentSize])
+
+  useEffect(() => { renderStage() }, [renderStage, layers, renderTick])
+
+  const openImage = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setNotice('Choose a supported image file.')
+      return
+    }
+    const url = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const canvas = createLayerCanvas(image.naturalWidth, image.naturalHeight)
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Canvas rendering is unavailable in this browser.')
+      context.drawImage(image, 0, 0)
+      const firstLayer: Layer = { id: makeId(), name: 'Background', canvas, visible: true, opacity: 100 }
+      layersRef.current = [firstLayer]
+      setLayers([firstLayer])
+      setActiveLayerId(firstLayer.id)
+      setDocumentSize({ width: image.naturalWidth, height: image.naturalHeight })
+      setDocumentName(file.name.replace(/\.[^.]+$/, '') || 'Untitled canvas')
+      setZoom(Math.min(100, Math.round(900 / Math.max(image.naturalWidth, image.naturalHeight) * 100)) || 100)
+      undoRef.current = {}
+      redoRef.current = {}
+      setNotice(`Opened ${file.name} · ${image.naturalWidth} × ${image.naturalHeight}`)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not open this image.')
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+
+  const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) void openImage(file)
+    event.target.value = ''
+  }
+
+  const addLayer = () => {
+    if (!documentSize.width) return setNotice('Open an image before adding a layer.')
+    const layer: Layer = { id: makeId(), name: `Layer ${layers.length}`, canvas: createLayerCanvas(documentSize.width, documentSize.height), visible: true, opacity: 100 }
+    setLayers((current) => [...current, layer])
+    setActiveLayerId(layer.id)
+    setNotice('Transparent layer added.')
+  }
+
+  const updateLayer = (id: string, update: Partial<Pick<Layer, 'visible' | 'opacity' | 'name'>>) => {
+    setLayers((current) => current.map((layer) => layer.id === id ? { ...layer, ...update } : layer))
+  }
+
+  const deleteLayer = (id: string) => {
+    if (layers.length <= 1) return setNotice('A document must keep at least one layer.')
+    const next = layers.filter((layer) => layer.id !== id)
+    setLayers(next)
+    if (activeLayerId === id) setActiveLayerId(next[next.length - 1].id)
+    delete undoRef.current[id]
+    delete redoRef.current[id]
+  }
+
+  const pointFromEvent = (event: PointerEvent<HTMLCanvasElement>): Point => {
+    const canvas = stageRef.current!
+    const rect = canvas.getBoundingClientRect()
+    return {
+      x: Math.max(0, Math.min(documentSize.width, (event.clientX - rect.left) * canvas.width / rect.width)),
+      y: Math.max(0, Math.min(documentSize.height, (event.clientY - rect.top) * canvas.height / rect.height)),
+    }
+  }
+
+  const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!documentSize.width || tool === 'move') return
+    const layer = layersRef.current.find((item) => item.id === activeLayerRef.current)
+    if (!layer) return setNotice('Select a layer before editing.')
+    const point = pointFromEvent(event)
+    const context = layer.canvas.getContext('2d')
+    if (!context) return
+    const snapshot = context.getImageData(0, 0, layer.canvas.width, layer.canvas.height)
+    undoRef.current[layer.id] = [...(undoRef.current[layer.id] ?? []), snapshot].slice(-30)
+    redoRef.current[layer.id] = []
+    drawingRef.current = true
+    startRef.current = point
+    lastRef.current = point
+    event.currentTarget.setPointerCapture(event.pointerId)
+    if (tool === 'text') {
+      context.save()
+      context.fillStyle = brushColor
+      context.font = `600 ${textSize}px Inter, system-ui, sans-serif`
+      context.textBaseline = 'top'
+      context.fillText(textValue || 'Text', point.x, point.y)
+      context.restore()
+      drawingRef.current = false
+      setRenderTick((value) => value + 1)
+    } else if (tool === 'brush' || tool === 'eraser') {
+      context.save()
+      context.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over'
+      context.strokeStyle = brushColor
+      context.lineWidth = brushSize
+      context.lineCap = 'round'
+      context.lineJoin = 'round'
+      context.beginPath()
+      context.moveTo(point.x, point.y)
+      context.lineTo(point.x + 0.01, point.y + 0.01)
+      context.stroke()
+      context.restore()
+      setRenderTick((value) => value + 1)
+    } else {
+      previewRef.current = { tool, from: point, to: point }
+      setRenderTick((value) => value + 1)
+    }
+  }
+
+  const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current || !startRef.current) return
+    const point = pointFromEvent(event)
+    const layer = layersRef.current.find((item) => item.id === activeLayerRef.current)
+    if (!layer) return
+    if (tool === 'brush' || tool === 'eraser') {
+      const context = layer.canvas.getContext('2d')
+      if (!context) return
+      context.save()
+      context.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over'
+      context.strokeStyle = brushColor
+      context.lineWidth = brushSize
+      context.lineCap = 'round'
+      context.lineJoin = 'round'
+      context.beginPath()
+      context.moveTo(lastRef.current?.x ?? point.x, lastRef.current?.y ?? point.y)
+      context.lineTo(point.x, point.y)
+      context.stroke()
+      context.restore()
+      lastRef.current = point
+    } else if (previewRef.current) {
+      previewRef.current = { ...previewRef.current, to: point }
+    }
+    setRenderTick((value) => value + 1)
+  }
+
+  const onPointerUp = () => {
+    if (!drawingRef.current) return
+    const layer = layersRef.current.find((item) => item.id === activeLayerRef.current)
+    const preview = previewRef.current
+    if (layer && preview) {
+      const context = layer.canvas.getContext('2d')
+      if (context) {
+        context.save()
+        context.strokeStyle = brushColor
+        context.lineWidth = brushSize
+        context.lineCap = 'round'
+        context.lineJoin = 'round'
+        const width = preview.to.x - preview.from.x
+        const height = preview.to.y - preview.from.y
+        if (preview.tool === 'line') {
+          context.beginPath()
+          context.moveTo(preview.from.x, preview.from.y)
+          context.lineTo(preview.to.x, preview.to.y)
+          context.stroke()
+        } else if (preview.tool === 'rectangle') context.strokeRect(preview.from.x, preview.from.y, width, height)
+        else if (preview.tool === 'ellipse') {
+          context.beginPath()
+          context.ellipse(preview.from.x + width / 2, preview.from.y + height / 2, Math.abs(width / 2), Math.abs(height / 2), 0, 0, Math.PI * 2)
+          context.stroke()
+        }
+        context.restore()
+      }
+    }
+    drawingRef.current = false
+    startRef.current = null
+    lastRef.current = null
+    previewRef.current = null
+    setLayers((current) => [...current])
+    setRenderTick((value) => value + 1)
+  }
+
+  const undo = () => {
+    const layer = layersRef.current.find((item) => item.id === activeLayerRef.current)
+    if (!layer) return
+    const previous = undoRef.current[layer.id]?.pop()
+    if (!previous) return setNotice('Nothing more to undo on this layer.')
+    const context = layer.canvas.getContext('2d')
+    if (!context) return
+    const current = context.getImageData(0, 0, layer.canvas.width, layer.canvas.height)
+    redoRef.current[layer.id] = [...(redoRef.current[layer.id] ?? []), current]
+    context.putImageData(previous, 0, 0)
+    setLayers((items) => [...items])
+  }
+
+  const redo = () => {
+    const layer = layersRef.current.find((item) => item.id === activeLayerRef.current)
+    if (!layer) return
+    const next = redoRef.current[layer.id]?.pop()
+    if (!next) return setNotice('Nothing more to redo on this layer.')
+    const context = layer.canvas.getContext('2d')
+    if (!context) return
+    const current = context.getImageData(0, 0, layer.canvas.width, layer.canvas.height)
+    undoRef.current[layer.id] = [...(undoRef.current[layer.id] ?? []), current]
+    context.putImageData(next, 0, 0)
+    setLayers((items) => [...items])
+  }
+
+  const exportPng = () => {
+    if (!documentSize.width) return setNotice('Open an image before exporting.')
+    const output = createLayerCanvas(documentSize.width, documentSize.height)
+    const context = output.getContext('2d')
+    if (!context) return setNotice('Export canvas is unavailable.')
+    context.filter = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%)`
+    for (const layer of layersRef.current) {
+      if (!layer.visible) continue
+      context.globalAlpha = layer.opacity / 100
+      context.drawImage(layer.canvas, 0, 0)
+    }
+    context.filter = 'none'
+    output.toBlob((blob) => {
+      if (!blob) return setNotice('PNG export failed.')
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `${documentName || 'pixelwave-artwork'}.png`
+      anchor.click()
+      URL.revokeObjectURL(url)
+      setNotice('PNG exported successfully.')
+    }, 'image/png')
+  }
+
+  const canEdit = documentSize.width > 0
+  return (
+    <main className="studio-shell">
+      <header className="topbar">
+        <a className="brand" href="#" aria-label="PixelWave home"><span className="brand-mark">P</span><span>pixel<span>wave</span></span></a>
+        <div className="document-title"><span className="live-dot" />{documentName}<small>{canEdit ? `${documentSize.width} × ${documentSize.height}` : 'No document open'}</small></div>
+        <div className="top-actions">
+          <button className="quiet-button" onClick={undo} disabled={!canEdit} title="Undo">↶ <span>Undo</span></button>
+          <button className="quiet-button" onClick={redo} disabled={!canEdit} title="Redo">↷ <span>Redo</span></button>
+          <button className="primary-button" onClick={exportPng} disabled={!canEdit}>Export PNG <span>↗</span></button>
+        </div>
+      </header>
+
+      <div className="workspace">
+        <aside className="tool-rail" aria-label="Editing tools">
+          <div className="rail-label">TOOLS</div>
+          {toolItems.map((item) => (
+            <button key={item.id} className={tool === item.id ? 'tool-button selected' : 'tool-button'} onClick={() => setTool(item.id)} title={item.label} aria-label={item.label}>
+              <span>{item.glyph}</span><small>{item.label}</small>
+            </button>
+          ))}
+          <div className="rail-divider" />
+          <label className="color-swatch" title="Brush colour"><input type="color" value={brushColor} onChange={(event) => setBrushColor(event.target.value)} /></label>
+          <span className="rail-caption">COLOR</span>
+        </aside>
+
+        <section className="canvas-area">
+          <div className="canvas-toolbar">
+            <button className="toolbar-button" onClick={() => fileRef.current?.click()}>＋ Open image</button>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} />
+            <span className="toolbar-separator" />
+            <label className="compact-control">Brush <input type="range" min="1" max="160" value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))} /><b>{brushSize}px</b></label>
+            {tool === 'text' && <label className="compact-control">Text <input className="text-entry" value={textValue} onChange={(event) => setTextValue(event.target.value)} /></label>}
+            {tool === 'text' && <label className="compact-control">Size <input type="number" min="8" max="300" value={textSize} onChange={(event) => setTextSize(Number(event.target.value))} /></label>}
+            <div className="zoom-control"><button onClick={() => setZoom((value) => Math.max(10, value - 10))}>−</button><span>{zoom}%</span><button onClick={() => setZoom((value) => Math.min(300, value + 10))}>＋</button></div>
+          </div>
+          <div className="canvas-scroll">
+            <div className={canEdit ? 'canvas-frame has-document' : 'canvas-frame empty'} style={canEdit ? { width: documentSize.width * zoom / 100, height: documentSize.height * zoom / 100 } : undefined}>
+              {canEdit ? (
+                <canvas
+                  ref={stageRef}
+                  className="document-canvas"
+                  style={{ width: documentSize.width * zoom / 100, height: documentSize.height * zoom / 100, cursor: tool === 'move' ? 'grab' : 'crosshair' }}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
+                  onLostPointerCapture={onPointerUp}
+                />
+              ) : (
+                <div className="welcome-panel">
+                  <div className="welcome-icon">✳</div>
+                  <p className="eyebrow">YOUR CREATIVE CANVAS</p>
+                  <h1>Make something<br /><em>unforgettable.</em></h1>
+                  <p>Bring your ideas into focus with a powerful, fluid creative workspace.</p>
+                  <button className="primary-button large" onClick={() => fileRef.current?.click()}>Open your first image <span>↗</span></button>
+                  <small>PNG · JPEG · WebP · GIF preview not yet supported for editing</small>
+                </div>
+              )}
+            </div>
+          </div>
+          <footer className="statusbar"><span><i />{notice}</span><span>{canEdit ? `Layer: ${activeLayer?.name ?? '—'} · ${tool}` : 'PixelWave Studio'}</span></footer>
+        </section>
+
+        <aside className="properties-panel">
+          <div className="panel-tabs"><span className="active">LAYERS</span><span>ADJUSTMENTS</span></div>
+          <section className="panel-section">
+            <div className="panel-heading"><div><small>DOCUMENT</small><h2>Layers</h2></div><button className="icon-button" onClick={addLayer} disabled={!canEdit} title="Add layer">＋</button></div>
+            <div className="layer-list">
+              {layers.slice().reverse().map((layer) => (
+                <div key={layer.id} className={activeLayerId === layer.id ? 'layer-row active' : 'layer-row'}>
+                  <button className="layer-select" onClick={() => setActiveLayerId(layer.id)}><span className="layer-thumb">▧</span><span className="layer-name">{layer.name}</span></button>
+                  <button className={layer.visible ? 'visibility-button' : 'visibility-button hidden'} onClick={() => updateLayer(layer.id, { visible: !layer.visible })} title={layer.visible ? 'Hide layer' : 'Show layer'}>◉</button>
+                  <button className="visibility-button delete-layer" onClick={() => deleteLayer(layer.id)} title="Delete layer">×</button>
+                </div>
+              ))}
+              {!layers.length && <p className="empty-note">Open an image to create your first layer.</p>}
+            </div>
+            {activeLayer && <label className="property-label">Layer opacity <strong>{activeLayer.opacity}%</strong><input type="range" min="0" max="100" value={activeLayer.opacity} onChange={(event) => updateLayer(activeLayer.id, { opacity: Number(event.target.value) })} /></label>}
+          </section>
+
+          <section className="panel-section adjustment-section">
+            <div className="panel-heading"><div><small>IMAGE CONTROL</small><h2>Adjustments</h2></div><button className="text-button" onClick={() => setAdjustments({ brightness: 100, contrast: 100, saturation: 100 })}>Reset</button></div>
+            {(['brightness', 'contrast', 'saturation'] as const).map((key) => (
+              <label className="property-label" key={key}><span>{key[0].toUpperCase() + key.slice(1)}</span><strong>{adjustments[key]}%</strong><input type="range" min="0" max="200" value={adjustments[key]} onChange={(event) => setAdjustments((current) => ({ ...current, [key]: Number(event.target.value) }))} /></label>
+            ))}
+          </section>
+          <section className="panel-section tips-section"><small>PIXELWAVE TIP</small><p>Keep edits on separate layers. You can change visibility and opacity without flattening your artwork.</p></section>
+        </aside>
+      </div>
+    </main>
+  )
+}
