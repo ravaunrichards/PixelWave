@@ -470,7 +470,8 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     <main className="studio-shell">
       <header className="topbar">
         <a className="brand" href="#" aria-label="PixelWave home"><span className="brand-mark">P</span><span>pixel<span>wave</span></span></a>
-        <div className="document-title"><span className="live-dot" />{documentName}<small>{canEdit ? `${documentSize.width} × ${documentSize.height}` : 'No document open'}{profile?.displayName ? ` · ${profile.displayName}` : ''}</small></div>
+        <div className="document-title"><span className="live-dot" />{documentName}<small>{canEdit ? `${documentSize.width} × ${documentSize.height}` : 'No document open'}</small></div>
+        {embedded && profile && <div className="profile-identity" aria-label={profile.displayName || profile.username || 'TIKORA profile'}>{profile.avatarUrl ? <img src={profile.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span>{(profile.displayName || profile.username || 'P').slice(0, 1).toUpperCase()}</span>}<small>{profile.displayName || profile.username || 'Creator'}</small></div>}
         <div className="top-actions">
           {embedded && <button className="quiet-button" onClick={onClose}>← <span>Back to TIKORA</span></button>}
           <button className="quiet-button" onClick={undo} disabled={!canEdit} title="Undo">↶ <span>Undo</span></button>
