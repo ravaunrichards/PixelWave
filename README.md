@@ -31,6 +31,7 @@ npm install
 npm run dev
 npm run typecheck
 npm run build
+# CI also runs a Chromium editor smoke for canvas, layers, exports and project round-trips
 ```
 
 ## TIKORA integration
