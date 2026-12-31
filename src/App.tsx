@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from 'react'
+import './styles.css'
 
 type Tool = 'move' | 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'text'
 type Layer = { id: string; name: string; canvas: HTMLCanvasElement; visible: boolean; opacity: number }
@@ -23,7 +24,9 @@ const createLayerCanvas = (width: number, height: number) => {
   return canvas
 }
 
-export default function App() {
+type PixelWaveProps = { embedded?: boolean; onClose?: () => void; profile?: { displayName?: string; username?: string; avatarUrl?: string | null } }
+
+export default function App({ embedded = false, onClose, profile }: PixelWaveProps = {}) {
   const stageRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const layersRef = useRef<Layer[]>([])
@@ -325,8 +328,9 @@ export default function App() {
     <main className="studio-shell">
       <header className="topbar">
         <a className="brand" href="#" aria-label="PixelWave home"><span className="brand-mark">P</span><span>pixel<span>wave</span></span></a>
-        <div className="document-title"><span className="live-dot" />{documentName}<small>{canEdit ? `${documentSize.width} × ${documentSize.height}` : 'No document open'}</small></div>
+        <div className="document-title"><span className="live-dot" />{documentName}<small>{canEdit ? `${documentSize.width} × ${documentSize.height}` : 'No document open'}{profile?.displayName ? ` · ${profile.displayName}` : ''}</small></div>
         <div className="top-actions">
+          {embedded && <button className="quiet-button" onClick={onClose}>← <span>Back to TIKORA</span></button>}
           <button className="quiet-button" onClick={undo} disabled={!canEdit} title="Undo">↶ <span>Undo</span></button>
           <button className="quiet-button" onClick={redo} disabled={!canEdit} title="Redo">↷ <span>Redo</span></button>
           <button className="primary-button" onClick={exportPng} disabled={!canEdit}>Export PNG <span>↗</span></button>
