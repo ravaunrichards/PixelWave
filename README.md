@@ -17,7 +17,7 @@ The first runnable foundation provides:
 - Six original creative looks, with the same adjustments applied to PNG export.
 - Editable layer names, layer ordering, opacity and blend modes.
 - Versioned `.pxw` layered project save/open.
-- Zoom controls and PNG export.
+- Zoom controls and PNG, JPEG and WebP export (JPEG exports use a white background).
 - A responsive dark studio shell.
 
 This is a foundation, not a claim that every planned professional feature is already implemented. See [the architecture and delivery register](docs/ARCHITECTURE.md) for the current scope and gates.
