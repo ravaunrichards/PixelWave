@@ -38,7 +38,7 @@ try {
 
   const bounds = await canvas.boundingBox()
   assert.ok(bounds, 'Canvas must be visible after creation.')
-  await page.locator('.color-swatch input').evaluate((element) => { const input = element; input.value = '#ff0000'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })) })
+  await page.locator('.hex-color-input').fill('#ff0000')
   await page.locator('.toolbar-select').selectOption('Pencil')
   await page.mouse.move(bounds.x + 290, bounds.y + 240)
   await page.mouse.down()
@@ -52,7 +52,7 @@ try {
   })
   await page.getByRole('button', { name: 'Eyedropper' }).click()
   await page.mouse.click(bounds.x + 320, bounds.y + 240)
-  assert.equal(await page.locator('.color-swatch input').inputValue(), '#ff0000', 'Eyedropper must sample the visible canvas colour.')
+  assert.equal(await page.locator('.hex-color-input').inputValue(), '#ff0000', 'Eyedropper must sample the visible canvas colour.')
   await page.getByRole('button', { name: 'Brush' }).click()
 
   await page.getByTitle('Add layer').click()
