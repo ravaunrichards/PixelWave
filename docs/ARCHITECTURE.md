@@ -53,4 +53,4 @@
 
 ## Acceptance and release gates
 
-A feature is complete only when its user workflow, data handling, accessibility, error path and tests are verified. The initial repository scaffold is not a production release. Before production enablement, add browser end-to-end tests, security review, storage/RLS tests, large-image performance checks, mobile-device validation, deployment health checks and an owner-approved domain/provider configuration.
+A feature is complete only when its user workflow, data handling, accessibility, error path and tests are verified. PixelWave CI runs TypeScript/build validation and a Chromium smoke for blank-canvas creation, drawing, layers, creative looks, JPEG/WebP export and `.pxw` save/open. The initial repository scaffold is not a production release. Before production enablement, add browser end-to-end tests, security review, storage/RLS tests, large-image performance checks, mobile-device validation, deployment health checks and an owner-approved domain/provider configuration.
