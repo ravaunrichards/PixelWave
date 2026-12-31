@@ -38,7 +38,7 @@
 | Animation and video timeline | Not yet implemented |
 | AI-assisted generation and restoration | Not yet implemented; requires provider and safety design |
 | Collaboration and comments | Not yet implemented |
-| TIKORA shared-session bridge | Integration work required |
+| TIKORA authenticated launch and shared profile identity | Implemented in the host integration; projects remain local-only |
 | Production hosting and domain | Requires owner-approved hosting configuration |
 
 ## Architecture recommendations
