@@ -21,7 +21,8 @@
 | New blank canvas with dimension safety bounds | Implemented |
 | Open raster image | Implemented |
 | Layer creation, rename, reorder, visibility, opacity, delete, blend modes | Implemented |
-| Brush and eraser | Implemented |
+| Brush and eraser | Implemented with five original presets: Hard Round, Soft Airbrush, Ink Pen, Pencil and Dry Media |
+| Canvas eyedropper | Implemented |
 | Line, rectangle and ellipse tools | Implemented |
 | Text overlay | Implemented |
 | Per-layer undo/redo | Implemented with bounded in-memory history |
