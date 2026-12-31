@@ -13,7 +13,10 @@ The first runnable foundation provides:
 - A full-size canvas workspace with brush, eraser, line, rectangle, ellipse and text tools.
 - Multiple raster layers with visibility, opacity, add and delete controls.
 - Per-layer undo and redo for drawing operations.
-- Brightness, contrast and saturation adjustments.
+- Brightness, contrast, saturation, hue, warmth and monochrome adjustments.
+- Six original creative looks, with the same adjustments applied to PNG export.
+- Editable layer names, layer ordering, opacity and blend modes.
+- Versioned `.pxw` layered project save/open.
 - Zoom controls and PNG export.
 - A responsive dark studio shell.
 
