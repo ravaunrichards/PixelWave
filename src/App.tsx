@@ -2,9 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import './styles.css'
 
 type Tool = 'move' | 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'text'
-type Layer = { id: string; name: string; canvas: HTMLCanvasElement; visible: boolean; opacity: number }
+type Layer = { id: string; name: string; canvas: HTMLCanvasElement; visible: boolean; opacity: number; blendMode: GlobalCompositeOperation }
 type Point = { x: number; y: number }
 type Adjustments = { brightness: number; contrast: number; saturation: number }
+
+const BLEND_MODES: { value: GlobalCompositeOperation; label: string }[] = [
+  { value: 'source-over', label: 'Normal' }, { value: 'multiply', label: 'Multiply' }, { value: 'screen', label: 'Screen' },
+  { value: 'overlay', label: 'Overlay' }, { value: 'darken', label: 'Darken' }, { value: 'lighten', label: 'Lighten' },
+  { value: 'color-dodge', label: 'Color dodge' }, { value: 'color-burn', label: 'Color burn' }, { value: 'hard-light', label: 'Hard light' },
+  { value: 'soft-light', label: 'Soft light' }, { value: 'difference', label: 'Difference' }, { value: 'exclusion', label: 'Exclusion' },
+  { value: 'hue', label: 'Hue' }, { value: 'saturation', label: 'Saturation' }, { value: 'color', label: 'Color' }, { value: 'luminosity', label: 'Luminosity' },
+]
 
 const toolItems: { id: Tool; label: string; glyph: string }[] = [
   { id: 'move', label: 'Move', glyph: '↖' },
@@ -29,6 +37,7 @@ type PixelWaveProps = { embedded?: boolean; onClose?: () => void; profile?: { di
 export default function App({ embedded = false, onClose, profile }: PixelWaveProps = {}) {
   const stageRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const projectFileRef = useRef<HTMLInputElement>(null)
   const layersRef = useRef<Layer[]>([])
   const activeLayerRef = useRef('')
   const drawingRef = useRef(false)
@@ -71,6 +80,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     for (const layer of layersRef.current) {
       if (!layer.visible) continue
       context.globalAlpha = layer.opacity / 100
+      context.globalCompositeOperation = layer.blendMode
       context.drawImage(layer.canvas, 0, 0)
     }
     context.restore()
@@ -116,7 +126,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
       const context = canvas.getContext('2d')
       if (!context) throw new Error('Canvas rendering is unavailable in this browser.')
       context.drawImage(image, 0, 0)
-      const firstLayer: Layer = { id: makeId(), name: 'Background', canvas, visible: true, opacity: 100 }
+      const firstLayer: Layer = { id: makeId(), name: 'Background', canvas, visible: true, opacity: 100, blendMode: 'source-over' }
       layersRef.current = [firstLayer]
       setLayers([firstLayer])
       setActiveLayerId(firstLayer.id)
@@ -141,13 +151,13 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
 
   const addLayer = () => {
     if (!documentSize.width) return setNotice('Open an image before adding a layer.')
-    const layer: Layer = { id: makeId(), name: `Layer ${layers.length}`, canvas: createLayerCanvas(documentSize.width, documentSize.height), visible: true, opacity: 100 }
+    const layer: Layer = { id: makeId(), name: `Layer ${layers.length}`, canvas: createLayerCanvas(documentSize.width, documentSize.height), visible: true, opacity: 100, blendMode: 'source-over' }
     setLayers((current) => [...current, layer])
     setActiveLayerId(layer.id)
     setNotice('Transparent layer added.')
   }
 
-  const updateLayer = (id: string, update: Partial<Pick<Layer, 'visible' | 'opacity' | 'name'>>) => {
+  const updateLayer = (id: string, update: Partial<Pick<Layer, 'visible' | 'opacity' | 'name' | 'blendMode'>>) => {
     setLayers((current) => current.map((layer) => layer.id === id ? { ...layer, ...update } : layer))
   }
 
@@ -299,6 +309,102 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     setLayers((items) => [...items])
   }
 
+  const saveProject = () => {
+    if (!documentSize.width) return setNotice('Open an image before saving a project.')
+    try {
+      const project = {
+        format: 'pixelwave-project',
+        version: 1,
+        name: documentName,
+        width: documentSize.width,
+        height: documentSize.height,
+        adjustments,
+        layers: layersRef.current.map((layer) => ({
+          id: layer.id,
+          name: layer.name,
+          visible: layer.visible,
+          opacity: layer.opacity,
+          blendMode: layer.blendMode,
+          image: layer.canvas.toDataURL('image/png'),
+        })),
+      }
+      const blob = new Blob([JSON.stringify(project)], { type: 'application/vnd.pixelwave.project+json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `${documentName || 'pixelwave-project'}.pxw`
+      anchor.click()
+      URL.revokeObjectURL(url)
+      setNotice('Layered PixelWave project saved.')
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Project save failed.')
+    }
+  }
+
+  const openProject = async (file: File) => {
+    if (file.size > 250 * 1024 * 1024) return setNotice('Project file exceeds the 250 MB safety limit.')
+    try {
+      const project = JSON.parse(await file.text()) as {
+        format?: unknown; version?: unknown; name?: unknown; width?: unknown; height?: unknown;
+        adjustments?: Partial<Adjustments>; layers?: Array<{
+          id?: unknown; name?: unknown; visible?: unknown; opacity?: unknown; blendMode?: unknown; image?: unknown
+        }>
+      }
+      if (project.format !== 'pixelwave-project' || project.version !== 1 || !Array.isArray(project.layers) || !project.layers.length) {
+        throw new Error('This is not a supported PixelWave project file.')
+      }
+      const width = Number(project.width)
+      const height = Number(project.height)
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 30000 || height > 30000) {
+        throw new Error('The project canvas dimensions are invalid.')
+      }
+      const restored: Layer[] = []
+      for (const item of project.layers) {
+        if (typeof item.image !== 'string' || !item.image.startsWith('data:image/')) throw new Error('A project layer contains an invalid embedded image.')
+        const image = new Image()
+        image.src = item.image
+        await image.decode()
+        const canvas = createLayerCanvas(width, height)
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Canvas rendering is unavailable.')
+        context.drawImage(image, 0, 0, width, height)
+        const requestedMode = item.blendMode
+        const blendMode = BLEND_MODES.some((mode) => mode.value === requestedMode)
+          ? requestedMode as GlobalCompositeOperation : 'source-over'
+        restored.push({
+          id: typeof item.id === 'string' ? item.id : makeId(),
+          name: typeof item.name === 'string' ? item.name.slice(0, 80) : `Layer ${restored.length + 1}`,
+          canvas,
+          visible: typeof item.visible === 'boolean' ? item.visible : true,
+          opacity: typeof item.opacity === 'number' ? Math.max(0, Math.min(100, item.opacity)) : 100,
+          blendMode,
+        })
+      }
+      layersRef.current = restored
+      setLayers(restored)
+      setActiveLayerId(restored[restored.length - 1].id)
+      setDocumentSize({ width, height })
+      setDocumentName(typeof project.name === 'string' ? project.name.slice(0, 120) : file.name.replace(/\\.[^.]+$/, ''))
+      const nextAdjustments = project.adjustments ?? {}
+      setAdjustments({
+        brightness: typeof nextAdjustments.brightness === 'number' ? Math.max(0, Math.min(200, nextAdjustments.brightness)) : 100,
+        contrast: typeof nextAdjustments.contrast === 'number' ? Math.max(0, Math.min(200, nextAdjustments.contrast)) : 100,
+        saturation: typeof nextAdjustments.saturation === 'number' ? Math.max(0, Math.min(200, nextAdjustments.saturation)) : 100,
+      })
+      undoRef.current = {}
+      redoRef.current = {}
+      setNotice(`Loaded ${restored.length} editable layers from ${file.name}.`)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not open this PixelWave project.')
+    }
+  }
+
+  const handleProjectFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) void openProject(file)
+    event.target.value = ''
+  }
+
   const exportPng = () => {
     if (!documentSize.width) return setNotice('Open an image before exporting.')
     const output = createLayerCanvas(documentSize.width, documentSize.height)
@@ -308,8 +414,10 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
     for (const layer of layersRef.current) {
       if (!layer.visible) continue
       context.globalAlpha = layer.opacity / 100
+      context.globalCompositeOperation = layer.blendMode
       context.drawImage(layer.canvas, 0, 0)
     }
+    context.globalCompositeOperation = 'source-over'
     context.filter = 'none'
     output.toBlob((blob) => {
       if (!blob) return setNotice('PNG export failed.')
@@ -354,6 +462,9 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
           <div className="canvas-toolbar">
             <button className="toolbar-button" onClick={() => fileRef.current?.click()}>＋ Open image</button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} />
+            <button className="toolbar-button" onClick={() => projectFileRef.current?.click()}>Open .pxw</button>
+            <input ref={projectFileRef} type="file" accept=".pxw,application/json" hidden onChange={handleProjectFile} />
+            <button className="toolbar-button" onClick={saveProject} disabled={!canEdit}>Save project</button>
             <span className="toolbar-separator" />
             <label className="compact-control">Brush <input type="range" min="1" max="160" value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))} /><b>{brushSize}px</b></label>
             {tool === 'text' && <label className="compact-control">Text <input className="text-entry" value={textValue} onChange={(event) => setTextValue(event.target.value)} /></label>}
@@ -402,7 +513,10 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
               ))}
               {!layers.length && <p className="empty-note">Open an image to create your first layer.</p>}
             </div>
-            {activeLayer && <label className="property-label">Layer opacity <strong>{activeLayer.opacity}%</strong><input type="range" min="0" max="100" value={activeLayer.opacity} onChange={(event) => updateLayer(activeLayer.id, { opacity: Number(event.target.value) })} /></label>}
+            {activeLayer && <>
+              <label className="property-label">Layer opacity <strong>{activeLayer.opacity}%</strong><input type="range" min="0" max="100" value={activeLayer.opacity} onChange={(event) => updateLayer(activeLayer.id, { opacity: Number(event.target.value) })} /></label>
+              <label className="property-label">Blend mode<select className="property-select" value={activeLayer.blendMode} onChange={(event) => updateLayer(activeLayer.id, { blendMode: event.target.value as GlobalCompositeOperation })}>{BLEND_MODES.map((mode) => <option key={mode.value} value={mode.value}>{mode.label}</option>)}</select></label>
+            </>}
           </section>
 
           <section className="panel-section adjustment-section">
