@@ -571,6 +571,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
             <button className="toolbar-button" onClick={saveProject} disabled={!canEdit}>Save project</button>
             <span className="toolbar-separator" />
             <label className="compact-control">Brush <input type="range" min="1" max="160" value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))} /><b>{brushSize}px</b></label>
+            <label className="compact-control">Hex <input className="hex-color-input" aria-label="Brush hex color" value={brushColor} maxLength={7} onChange={(event) => { const value = event.target.value; if (/^#[0-9a-fA-F]{6}$/.test(value)) setBrushColor(value) }} /></label>
             {tool === 'brush' && <label className="compact-control">Preset <select className="toolbar-select" value={brushPreset} onChange={(event) => setBrushPreset(event.target.value as BrushPreset)}>{(['Hard Round', 'Soft Airbrush', 'Ink Pen', 'Pencil', 'Dry Media'] as const).map((preset) => <option key={preset}>{preset}</option>)}</select></label>}
             {tool === 'text' && <label className="compact-control">Text <input className="text-entry" value={textValue} onChange={(event) => setTextValue(event.target.value)} /></label>}
             {tool === 'text' && <label className="compact-control">Size <input type="number" min="8" max="300" value={textSize} onChange={(event) => setTextSize(Number(event.target.value))} /></label>}
