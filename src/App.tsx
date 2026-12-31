@@ -70,6 +70,8 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
   const [notice, setNotice] = useState('Open an image to begin creating.')
   const [documentName, setDocumentName] = useState('Untitled canvas')
   const [exportFormat, setExportFormat] = useState<ExportFormat>('image/png')
+  const [newCanvasWidth, setNewCanvasWidth] = useState(1920)
+  const [newCanvasHeight, setNewCanvasHeight] = useState(1080)
 
   useEffect(() => { layersRef.current = layers }, [layers])
   useEffect(() => { activeLayerRef.current = activeLayerId }, [activeLayerId])
@@ -122,6 +124,25 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
   }, [adjustments, brushColor, brushSize, documentSize])
 
   useEffect(() => { renderStage() }, [renderStage, layers, renderTick])
+
+  const createBlankDocument = () => {
+    const width = Math.round(newCanvasWidth)
+    const height = Math.round(newCanvasHeight)
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 16000 || height > 16000 || width * height > 50_000_000) {
+      return setNotice('Canvas dimensions must be positive, at most 16,000 px per side and no more than 50 megapixels.')
+    }
+    const canvas = createLayerCanvas(width, height)
+    const layer: Layer = { id: makeId(), name: 'Background', canvas, visible: true, opacity: 100, blendMode: 'source-over' }
+    layersRef.current = [layer]
+    setLayers([layer])
+    setActiveLayerId(layer.id)
+    setDocumentSize({ width, height })
+    setDocumentName('Untitled canvas')
+    setZoom(Math.min(100, Math.round(900 / Math.max(width, height) * 100)) || 100)
+    undoRef.current = {}
+    redoRef.current = {}
+    setNotice(`Created a blank ${width} × ${height} canvas.`)
+  }
 
   const openImage = async (file: File) => {
     if (file.size > 250 * 1024 * 1024) return setNotice('Image exceeds the 250 MB safety limit.')
@@ -496,6 +517,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
 
         <section className="canvas-area">
           <div className="canvas-toolbar">
+            <details className="new-canvas-menu"><summary className="toolbar-button">＋ New canvas</summary><div className="new-canvas-popover"><label>Width<input type="number" min="1" max="16000" value={newCanvasWidth} onChange={(event) => setNewCanvasWidth(Number(event.target.value))} /></label><label>Height<input type="number" min="1" max="16000" value={newCanvasHeight} onChange={(event) => setNewCanvasHeight(Number(event.target.value))} /></label><button className="primary-button" onClick={(event) => { createBlankDocument(); event.currentTarget.closest('details')?.removeAttribute('open') }}>Create canvas</button></div></details>
             <button className="toolbar-button" onClick={() => fileRef.current?.click()}>＋ Open image</button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} />
             <button className="toolbar-button" onClick={() => projectFileRef.current?.click()}>Open .pxw</button>
