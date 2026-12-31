@@ -384,7 +384,7 @@ export default function App({ embedded = false, onClose, profile }: PixelWavePro
       setLayers(restored)
       setActiveLayerId(restored[restored.length - 1].id)
       setDocumentSize({ width, height })
-      setDocumentName(typeof project.name === 'string' ? project.name.slice(0, 120) : file.name.replace(/\\.[^.]+$/, ''))
+      setDocumentName(typeof project.name === 'string' ? project.name.slice(0, 120) : file.name.replace(/\.[^.]+$/, ''))
       const nextAdjustments = project.adjustments ?? {}
       setAdjustments({
         brightness: typeof nextAdjustments.brightness === 'number' ? Math.max(0, Math.min(200, nextAdjustments.brightness)) : 100,
